@@ -1,0 +1,28 @@
+\section{Threat Model}
+\label{sec:threat}
+
+We assume that an attacker controls a malicious website and convinces a user to visit it. The attacker does not have direct access to the victim website's DOM, memory, network traffic, or authentication information. Instead, the attacker can only execute ordinary browser code from the malicious origin and observe side-channel measurements exposed through shared browser or hardware behavior.
+
+\section{Our Approach}
+\label{sec:approach}
+
+Our approach has three stages. First, we measure subnormal floating-point timing on a range of CPUs to find out which processors have a large enough penalty to attack. Second, we set up a cross-origin environment where an attacker page can isolate a single victim pixel and time how long it takes to render. Third, we will combine the two by applying an SVG filter that forces subnormal arithmetic and using the resulting timing differences to recover pixel colors. We have finished the first two stages, and the third is in progress.
+
+\subsection{Measuring Subnormal Timing}
+Since our intended method of leaking pixel information is to exploit subnormal timing differences as done in ~\cite{andrysco2015subnormal}, we began by first gathering data on various CPUs. The attack only works if the target processor is noticeably slower on subnormal operands, so this step tells us which machines are worth targeting before we spend time on the browser side of the attack.
+
+We developed two programs to evaluate the performance of floating-point addition and multiplication using both normal and subnormal operands. Separate implementations were written for the ARM and x86 ISAs, allowing us to measure execution times across a range of processors. Both programs are written in C, but the timed loops are written in inline assembly. This way, we know exactly which instructions are being measured, and the compiler cannot optimize the computation.
+
+We ran these programs on eleven processors across both ISAs. By comparing the timing differences between normal and subnormal operations, we investigated how these variations depend on the underlying ISA and processor architecture, identifying potential targets for our subsequent attack. The results are discussed in detail in Section ~\ref{sec:evaluation}.
+
+\subsection{Setting Up the Attack}
+We also began setting up the attack. Our setup uses a small Python server that hosts two origins on the local machine, one for the attacker and one for the victim. The two origins run on different ports, so the browser treats them as cross-origin and enforces the same-origin policy between them. As described in our threat model, the victim page shows an 8x8 image of black and white pixels. 
+
+The attacker page loads the victim page in a cross-origin \texttt{<iframe>}. Before measuring anything, it tries to read the victim's DOM directly and checks that the browser blocks it with a \texttt{SecurityError}. This confirms that anything the attacker learns later has to come from the side channel and not from a mistake in our setup.
+
+To look at one pixel at a time, we use the same approach as ~\cite{andrysco2015subnormal} -- isolating a pixel using a 1x1 container, enlarging it to 200x200, then running a filter across it. 
+
+To measure rendering time, the attacker page records the time between two \texttt{requestAnimationFrame} callbacks using \texttt{performance.now()}, which follows the approach of Stone ~\cite{stone2013pixel} and Andrysco et al. ~\cite{andrysco2015subnormal}. The page has two modes. The calibration mode times black and white patches that the attacker controls, giving us reference timings for each color. The scan mode goes through all 64 victim pixels and takes a set number of samples for each one.
+
+\subsection{Next Steps}
+Right now, the attacker page does not apply any SVG filters, and as such the rendering time does not depend on the pixel's color and we do not see any timing differences. The last stage of our approach is to apply a filter that scales pixel color values into the subnormal range, as described in Section ~\ref{sec:background}, so that non-black pixels are slowed down by the subnormal penalty and black pixels are not. We will then use the calibration mode to pick a timing threshold between the two colors, classify each victim pixel using that threshold, and check our accuracy against the ground truth. With the hardware penalty and the filter's arithmetic both confirmed (Section~\ref{sec:filter_gap}), what remains is purely on the browser side: we still need to find a browser setup where the filter runs in floating point on the CPU of a vulnerable processor, and we will have to work around the reduced timer precision in modern browsers.
