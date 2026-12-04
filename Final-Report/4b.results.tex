@@ -1,0 +1,84 @@
+\section{Results}
+\label{sec:results}
+
+With the hardware penalty (Section~\ref{subsec:timing_data}) and the SVG filter timing gap (Section~\ref{sec:filter_gap}) both confirmed, we completed the end-to-end attack and recovered cross-origin pixels in a real browser.
+This section reports the browser configuration that made the attack work, the calibration process that decides the timing threshold that separates the two colors, and the recovered images.
+
+\subsection{Browser Configuration}
+\label{subsec:browser_config}
+The timer and rendering defenses added to modern browsers after Spectre prevented the attack on current builds: reduced \texttt{performance.now()} resolution, added jitter, and rendering the filter on the GPU all removed or hid the signal.
+We therefore ran the attack on Firefox 27.0.1 on an ECE LRC machine, which has an Intel Xeon 5218 CPU, driven through an \texttt{Xvnc} virtual display.
+This build renders the SVG filter on the CPU and still exposes a high-resolution timer, so the extra time spent executing subnormal operations is visible to the attacker.
+The attacker page applies the subnormal filter as a $2\times2$ \texttt{feConvolveMatrix} whose four weights are all $10^{-42}$, so the filter multiplies each pixel's color value by $10^{-42}$.
+A white value (1.0) becomes a subnormal number, which is slow to operate on, while a black value (0.0) stays exactly zero, which is fast.
+
+\subsection{Calibration}
+\label{subsec:calibration}
+Before scanning the victim, the attacker page times known black and white patches that it controls and sets the decision threshold at the midpoint of the two means.
+Figure~\ref{fig:calibration} shows the timing distribution for an inspection area of $200\times200$ over 10 runs.
+The two colors separate cleanly: black patches render in about 19~ms and white patches in about 53~ms, a gap of roughly 34.7~ms, with the threshold placed at 36~ms.
+The distributions do not overlap, so a single per-pixel sample is already enough to classify most pixels correctly.
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\columnwidth]{images/calibration.png}
+    \caption{Calibration timing distribution for known black and white patches (area $200\times200$, 10 runs). Black and white separate by about 34.7~ms with no overlap, and the threshold is set at their midpoint (36~ms).}
+    \label{fig:calibration}
+\end{figure}
+
+\subsection{Recovered Images}
+\label{subsec:recovered}
+Using this threshold, the attacker scans all 64 pixels of the victim image, timing each enlarged pixel under the subnormal filter and classifying it as white if its render time exceeds the threshold and black otherwise.
+The attacker page only ever posts its guesses; it never reads the victim's pixels, and accuracy is graded afterward by a separate offline script against a reference copy of the victim image the attacker never touches.
+
+Figure~\ref{fig:recovery} shows three randomly generated $8\times8$ victim images next to the versions reconstructed purely from the timing side channel.
+All three are recovered with 100\% accuracy. Every one of the 64 pixels is classified correctly from the cross-origin timing channel alone, with no access to the victim's DOM.
+
+\begin{figure*}[tbp]
+    \centering
+    \begin{minipage}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/recovery_1.png}
+    \end{minipage}\hfill
+    \begin{minipage}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/recovery_2.png}
+    \end{minipage}\hfill
+    \begin{minipage}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/recovery_3.png}
+    \end{minipage}
+    \caption{Three cross-origin $8\times8$ victim images (left of each pair, ``Reference image'') and the images recovered from subnormal SVG-filter render timing (right of each pair). Each is reconstructed at 100\% accuracy using only the timing side channel, with no direct access to the victim's pixels.}
+    \label{fig:recovery}
+\end{figure*}
+
+\subsection{Signal Strength vs. Cost}
+\label{subsec:area_sweep}
+The attack has one main knob, the degree to which each pixel is enlarged before filtering.
+A larger area forces the filter to process more pixels, which widens the black/white timing gap but also makes the attack slower.
+Figure~\ref{fig:area_sweep} sweeps this parameter on the Xeon 5218.
+Recovery accuracy is 100\% at both $200\times200$ and $300\times300$ (left), while the calibration delta grows with the area (right).
+Thus, the attack already succeeds completely at the smaller area, and enlarging the pixel gives an even more drastic separation of black and white pixels at the cost of a slower attack.
+
+\begin{figure*}[tbp]
+    \centering
+    \includegraphics[width=0.85\textwidth]{images/area_sweep.png}
+    \caption{Area sweep on the Intel Xeon 5218. Left: recovery accuracy is 100\% at both $200\times200$ and $300\times300$. Right: the calibration delta (black/white timing gap) grows with the inspection area, trading a stronger signal for a slower, more expensive scan.}
+    \label{fig:area_sweep}
+\end{figure*}
+
+\subsection{Mitigations}
+\label{subsec:mitigations}
+Several mitigations stop this attack.
+We verified one directly in our native C test (Section~\ref{sec:filter_gap}). Enabling flush-to-zero collapses the black/white gap to $1.00\times$, because the hardware then treats subnormals as exact zero and the slow subnormal multiply never executes.
+Three others follow from how the attack works but we did not measure them.
+Rendering the filter on the GPU avoids the CPU subnormal path entirely.
+Reduced timer resolution and added jitter hide the timing difference even when it is still present, which is why our attack needs an older browser.
+Finally, a victim site can refuse to be loaded in a cross-origin iframe with \texttt{X-Frame-Options} or a CSP \texttt{frame-ancestors} directive, so there is no cross-origin render to time.
+However, none of these remove the core issue creating this side channel: subnormal multiplies remain fundamentally slower on the hardware, and the mitigations only keep the attacker from observing it.
+
+\subsection{Beyond the Original Attack}
+\label{subsec:beyond}
+To evaluate the attack systematically rather than on a single hand-drawn image, we built a small harness around it.
+A generator produces random black-and-white $8\times8$ victim images so that each run has a new reference image, and an offline scoring script compares the attacker's recorded guesses against that reference image and exports the timing results as CSV and plots.
+Crucially, the attacker page never reads the reference file. The grader is a separate tool that runs after the attack has completed, so the reported accuracy reflects only what the side channel leaked.
