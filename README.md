@@ -49,5 +49,36 @@ The victim page is on 8001, super small image on the top left corner
 python3 subnormal_stealing/score.py
 ```
 
+## Testing many images (dataset sweep)
+
+The server can host a whole **dataset** of patterns in one session, and the
+attacker page can scan all of them across all three areas automatically.
+
+**1. Start the server with a dataset:**
+```sh
+# named fixtures (checkerboard, stripes, border, cross, letters, all-black/white)
+# plus 10 random 8x8 patterns:
+python3 subnormal_stealing/serve.py --patterns fixtures,random:10 --seed 1
+```
+Other specs: `--patterns random:50` (just randoms), `--patterns checkerboard,letter_T`
+(specific ones), `--fill 0.25` (random white fraction), `--size 8` (grid size;
+letters need size 8). The attacker page only receives opaque pattern **ids** via
+`/manifest.json` — never the labels or pixels. Ground truth goes to
+`truth_<run_id>.json` for scoring only.
+
+**2. In Firefox, click "Auto-sweep (all patterns × areas)".**
+It recalibrates per area (100/200/300) and scans every pattern, POSTing one
+labeled record each. Use the current "Samples/pixel" value. "Stop" aborts.
+
+**3. Aggregate the data:**
+```sh
+python3 subnormal_stealing/score.py                 # accuracy by setting / pattern / overall
+python3 subnormal_stealing/score.py --csv data.csv  # per-record CSV for the report
+python3 subnormal_stealing/score.py --plot acc.png  # accuracy-vs-area plot
+python3 subnormal_stealing/score.py --details       # per-record breakdown + error list
+```
+
 ## Next steps
-- Compare Area = 100 / 200 / 300
+- Compare Area = 100 / 200 / 300 (the sweep does this automatically)
+- Sweep Samples/pixel (e.g. 5 / 20 / 50) to find the accuracy/time trade-off
+- Report mean±std over the random batch, plus per-fixture accuracy

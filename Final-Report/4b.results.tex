@@ -67,6 +67,10 @@ Thus, we determine that a $200\times200$ grid is sufficiently large to cleanly d
     \label{fig:area_sweep}
 \end{figure*}
 
+\subsection{Concealment}
+\label{subsec:concealment}
+Our attacker page is built to show its work. It enlarges each stolen pixel on screen, flashes black and white boxes while calibrating, and fills in a grid of guesses. A real attacker would just hide all of this. The timing attack only needs the enlarged pixel to be rendered, not actually seen, so the attacker could make it tiny, fully transparent, or move it off the edge of the screen. They could also put a normal looking page on top of it, such as a news article or a loading screen, so the victim thinks they are on a regular site while the attack runs underneath. The attacker could also slow the attack down and run it a little at a time while the tab is in the background, and send the stolen data in batches so it is harder to notice on the network. Still, there is a limit to how hidden it can be. The attack is slow and does a lot of work, and all the extra rendering can cause dropped frames, fan noise, and battery drain, so the best an attacker can really do is stay quiet enough that a user would not notice during normal browsing.
+
 \subsection{Mitigations}
 \label{subsec:mitigations}
 Several mitigations can prevent this attack, although they address the side channel at different levels. The first, which we directly evaluated in our native C test (Section~\ref{sec:filter_gap}), is enabling flush-to-zero (FTZ). This causes subnormal results to be treated as exact zero, eliminating the timing gap between the black and white filters ($1.00\times$) because the slow subnormal multiplication is no longer executed. Andrysco et al.~\cite{andrysco2015subnormal} also found that moving the filter computation from the CPU to the GPU eliminated measurable timing differences, although their experiments were conducted on GPUs from over a decade ago. We did not evaluate whether this mitigation remains effective on modern GPUs.
