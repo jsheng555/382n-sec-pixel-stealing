@@ -57,8 +57,8 @@ All three are recovered with 100\% accuracy. Every one of the 64 pixels is class
 The attack has one main knob, the degree to which each pixel is enlarged before filtering.
 A larger area forces the filter to process more pixels, which widens the black/white timing gap but also makes the attack slower.
 Figure~\ref{fig:area_sweep} sweeps this parameter on the Xeon 5218.
-Recovery accuracy is 100\% at both $200\times200$ and $300\times300$ (left), while the calibration delta grows with the area (right).
-Thus, the attack already succeeds completely at the smaller area, and enlarging the pixel gives an even more drastic separation of black and white pixels at the cost of a slower attack.
+Recovery accuracy is 100\% at both $200\times200$ and $300\times300$ (left), while the calibration delta grows with the area (right). Our experiments showed that a $100\times100$ grid did not produce a measurable timing difference, although this is not shown in the figure. 
+Thus, we determine that a $200\times200$ grid is sufficiently large to cleanly differentiate black and white pixels. Enlarging the pixel further gives an even more drastic separation of black and white pixels, but at the cost of a slower attack.
 
 \begin{figure*}[tbp]
     \centering
@@ -69,13 +69,13 @@ Thus, the attack already succeeds completely at the smaller area, and enlarging 
 
 \subsection{Mitigations}
 \label{subsec:mitigations}
-Several mitigations stop this attack.
-We verified one directly in our native C test (Section~\ref{sec:filter_gap}). Enabling flush-to-zero collapses the black/white gap to $1.00\times$, because the hardware then treats subnormals as exact zero and the slow subnormal multiply never executes.
-Three others follow from how the attack works but we did not measure them.
-Rendering the filter on the GPU avoids the CPU subnormal path entirely.
-Reduced timer resolution and added jitter hide the timing difference even when it is still present, which is why our attack needs an older browser.
-Finally, a victim site can refuse to be loaded in a cross-origin iframe with \texttt{X-Frame-Options} or a CSP \texttt{frame-ancestors} directive, so there is no cross-origin render to time.
-However, none of these remove the core issue creating this side channel: subnormal multiplies remain fundamentally slower on the hardware, and the mitigations only keep the attacker from observing it.
+Several mitigations can prevent this attack, although they address the side channel at different levels. The first, which we directly evaluated in our native C test (Section~\ref{sec:filter_gap}), is enabling flush-to-zero (FTZ). This causes subnormal results to be treated as exact zero, eliminating the timing gap between the black and white filters ($1.00\times$) because the slow subnormal multiplication is no longer executed. Andrysco et al.~\cite{andrysco2015subnormal} also found that moving the filter computation from the CPU to the GPU eliminated measurable timing differences, although their experiments were conducted on GPUs from over a decade ago. We did not evaluate whether this mitigation remains effective on modern GPUs.
+
+Other mitigations do not eliminate the underlying timing difference but instead make it more difficult for an attacker to observe. Reducing timer resolution and introducing timing jitter obscure the difference between normal and subnormal operations, limiting the attack's effectiveness. This helps explain why our attack requires an older browser with sufficiently precise timing capabilities. 
+
+Finally, a victim site can prevent its content from being embedded in a cross-origin iframe using the \texttt{X-Frame-Options} header or the \texttt{frame-ancestors} directive in Content Security Policy (CSP). Without the ability to embed and render the victim site, the attacker cannot perform the cross-origin timing measurement required by the attack.
+
+Ultimately, these mitigations restrict either the occurrence or observability of the side channel, but do not necessarily address its underlying hardware behavior. Subnormal multiplications can still incur additional latency on affected processors; the mitigations primarily prevent an attacker from exploiting or measuring that difference.
 
 \subsection{Beyond the Original Attack}
 \label{subsec:beyond}

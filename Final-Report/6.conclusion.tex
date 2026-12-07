@@ -1,7 +1,11 @@
+\section{GenAI Disclosure}
+
+Claude, ChatGPT, and Gemini were used extensively to write code. None of us are experienced with writing JS or HTML, so AI expedited coding the attack, although its output still required significant debugging.
+
+GenAI was also used to assist with the LaTeX formatting for our midpoint and final reports.
+
 \section{Conclusion}
 
-We replicated the subnormal floating-point pixel stealing attack of Andrysco et al.~\cite{andrysco2015subnormal} and showed that it still works end to end on vulnerable hardware. Measuring floating-point timing across eleven Arm and x86 processors, we found that the subnormal multiply penalty remains on modern Intel chips, roughly 30 times slower than normal multiplication, but is mostly gone on AMD Zen 3, Apple silicon, and NVIDIA Grace, so we targeted the Intel Xeon 5218. A native-code test of the exact filter arithmetic confirmed that an all-white buffer renders about 16.5 times slower than an all-black one on that chip, and that forcing flush-to-zero collapses the gap, isolating the subnormal values as the cause.
+We replicated the subnormal floating-point pixel stealing attack of Andrysco et al.~\cite{andrysco2015subnormal} and showed that it still works end to end on vulnerable hardware. Measuring floating-point timing across eleven Arm and x86 processors, we found that the subnormal multiply penalty remains on modern Intel chips, but is mostly gone on AMD Zen 3, Apple silicon, and NVIDIA Grace. A native-code test of the exact filter arithmetic confirmed that an all-white buffer renders about 16.5 times slower than an all-black one on that chip, and that forcing flush-to-zero collapses the gap, isolating the subnormal values as the cause.
 
 We then built the full cross-origin attack, with a victim page holding a known secret image and an attacker page that confirms the same-origin policy blocks it from reading the victim, enlarges individual victim pixels, applies an SVG filter that forces subnormal multiplications, and classifies each pixel by render time against a calibrated threshold. On Firefox 27.0.1, which renders the filter on the CPU and exposes a high-resolution timer, the attack recovers the cross-origin image at 100\% accuracy, pixel by pixel, with no access to the victim's DOM.
-
-Our main finding is that the vulnerability is fundamentally one of hardware. Several mitigations keep the attack from working on a current browser. Flush-to-zero removes the subnormal penalty, running the filter on the GPU avoids it, coarse timers and jitter hide the signal, and a victim can refuse to be framed. But none of these change the underlying arithmetic. On current Intel CPUs, subnormal multiplies are still fundamentally slower than normal ones. The mitigations only cover up a side channel that the hardware continues to expose, and on a browser without them the attack leaks cross-origin pixels just as it did when it was first published.
